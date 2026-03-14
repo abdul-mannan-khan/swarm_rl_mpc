@@ -1,0 +1,79 @@
+# 4-drone swarm waypoint planner configuration
+# NEW ARCHITECTURE: RL selects target cells, NMPC executes with fixed weights
+# Decentralized training with parameter sharing
+
+swarm:
+  n_drones: 4
+  collision_radius: 0.5        # meters
+
+env:
+  # Search area configuration
+  area_size: 20.0              # meters (20x20 search area)
+  grid_size: 5                 # 5x5 grid = 25 cells (4m x 4m each)
+  flight_altitude: 1.5         # meters
+
+  # Mission parameters
+  n_survivors: 10
+  detection_radius: 3.0        # meters (increased from 2.0 for better survivor detection)
+  max_mission_time: 180.0      # seconds (3 minutes)
+  comm_range: 25.0             # meters from base
+  base_position: [0.0, 0.0, 1.5]   # Start at flight altitude
+
+  # No-fly zones
+  n_no_fly_zones: 3
+  nfz_radius: 1.5              # meters
+  battery_critical: 0.15
+
+  # Decision timing
+  decision_interval: 2.0       # RL acts every 2 seconds
+  target_reached_threshold: 1.5  # meters
+
+  # Wind disturbance
+  wind_max: 0.05               # N
+  wind_gust_prob: 0.01
+
+  # Inner loop timing
+  nmpc_dt: 0.05               # NMPC at 20 Hz
+  sim_dt: 0.01                # Physics at 100 Hz
+
+  # Adaptive NMPC weights near NFZ
+  use_adaptive_weights: true
+  nfz_cautious_distance: 3.0  # meters
+
+training:
+  total_timesteps: 1000000     # More steps for multi-agent
+  n_worlds: 4                  # Parallel worlds (total envs = n_worlds * n_drones)
+  seed: 42
+  eval_freq: 20000
+  eval_episodes: 20
+  checkpoint_freq: 50000
+
+  # PPO hyperparameters
+  ppo:
+    learning_rate: 3.0e-4
+    n_steps: 2048
+    batch_size: 512            # Larger batch for multi-agent
+    n_epochs: 10
+    gamma: 0.99
+    gae_lambda: 0.95
+    clip_range: 0.2
+    ent_coef: 0.02
+    vf_coef: 0.5
+    max_grad_norm: 0.5
+
+# Reward weights
+rewards:
+  cell_coverage: 5.0
+  survivor_found: 20.0
+  all_survivors_bonus: 50.0
+  nfz_violation: -100.0
+  collision_penalty: -10.0
+  nfz_buffer_penalty: -5.0
+  energy_penalty: -0.1
+  time_penalty: -0.05
+  drone_spread_bonus: 0.5
+
+# Coordination parameters
+coordination:
+  spread_distance: 3.0         # Min distance between drones for spread bonus
+  n_neighbors: 3               # Number of nearest neighbors in observation

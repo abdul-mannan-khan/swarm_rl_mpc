@@ -1,0 +1,98 @@
+# Single-drone waypoint planner configuration
+# NEW ARCHITECTURE: RL selects target cells, NMPC executes with fixed weights
+
+env:
+  # Search area configuration
+  area_size: 20.0              # meters (20x20 search area)
+  grid_size: 5                 # 5x5 grid = 25 cells (4m x 4m each)
+  flight_altitude: 1.5         # meters
+
+  # Mission parameters
+  n_survivors: 10
+  detection_radius: 3.0        # meters (increased from 2.0 for better survivor detection)
+  max_mission_time: 180.0      # seconds (3 minutes)
+  comm_range: 20.0             # meters from base
+  base_position: [0.0, 0.0, 1.5]   # Start at flight altitude (avoids NMPC warmup crash)
+
+  # No-fly zones
+  n_no_fly_zones: 3
+  nfz_radius: 1.5              # meters
+  battery_critical: 0.15
+
+  # Decision timing
+  decision_interval: 2.0       # RL acts every 2 seconds (0.5 Hz)
+  target_reached_threshold: 1.5  # meters
+
+  # Wind disturbance
+  wind_max: 0.05               # N
+  wind_gust_prob: 0.01
+
+  # Inner loop timing
+  nmpc_dt: 0.05               # NMPC at 20 Hz
+  sim_dt: 0.01                # Physics at 100 Hz
+
+  # Adaptive NMPC weights near NFZ
+  use_adaptive_weights: true
+  nfz_cautious_distance: 3.0  # meters
+
+training:
+  total_timesteps: 500000
+  n_envs: 8
+  seed: 42
+  eval_freq: 10000
+  eval_episodes: 20
+  checkpoint_freq: 20000
+
+  # PPO hyperparameters (primary algorithm for discrete actions)
+  ppo:
+    learning_rate: 3.0e-4
+    n_steps: 2048
+    batch_size: 256
+    n_epochs: 10
+    gamma: 0.99
+    gae_lambda: 0.95
+    clip_range: 0.2
+    ent_coef: 0.02             # Higher entropy for exploration
+    vf_coef: 0.5
+    max_grad_norm: 0.5
+    target_kl: 0.03
+
+  # DQN hyperparameters (alternative for discrete actions)
+  dqn:
+    learning_rate: 1.0e-4
+    buffer_size: 100000
+    batch_size: 128
+    tau: 0.005
+    gamma: 0.99
+    train_freq: 4
+    gradient_steps: 1
+    learning_starts: 5000
+    target_update_interval: 1000
+    exploration_fraction: 0.2
+    exploration_initial_eps: 1.0
+    exploration_final_eps: 0.05
+
+# Reward weights (for tuning)
+rewards:
+  cell_coverage: 5.0
+  survivor_found: 20.0
+  all_survivors_bonus: 50.0
+  nfz_violation: -100.0
+  nfz_buffer_penalty: -5.0
+  energy_penalty: -0.1
+  time_penalty: -0.05
+  target_reached_bonus: 0.5
+  drone_spread_bonus: 0.5      # For swarm extension
+
+# Evaluation baselines
+baselines:
+  random:
+    description: "Random cell selection"
+  lawnmower:
+    description: "Sequential row-by-row coverage"
+  greedy:
+    description: "Nearest unvisited cell"
+  frontier:
+    description: "Frontier-based exploration (Yamauchi 1997)"
+  tsp:
+    description: "Nearest-neighbor TSP tour over non-NFZ cells"
